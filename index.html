@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Anillos de Confianza — Seguridad en Sistemas Operativos</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+:root{
+  --bg-void:#0e121a;
+  --bg-panel:#161c27;
+  --bg-panel-2:#1c2331;
+  --line:#2a3346;
+  --line-soft:#1f2635;
+  --text-hi:#f0f3f8;
+  --text-mid:#aab4c8;
+  --text-low:#6c7893;
+  --cyan:#5fe0d0;
+  --cyan-dim:#2c5a56;
+  --amber:#ff9a52;
+  --amber-dim:#5a3d24;
+  --danger:#ff6b6b;
+  --font-display:'Space Grotesk',ui-sans-serif,system-ui,sans-serif;
+  --font-body:'IBM Plex Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  --font-mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --rail-w:64px;
+}
+
+*{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{
+  background:var(--bg-void);
+  color:var(--text-hi);
+  font-family:var(--font-body);
+  line-height:1.65;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+::selection{background:var(--cyan);color:#0a0e14;}
+
+a{color:var(--cyan);}
+
+/* ---------- background texture ---------- */
+body::before{
+  content:"";
+  position:fixed;inset:0;
+  background-image:
+    linear-gradient(var(--line-soft) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line-soft) 1px, transparent 1px);
+  background-size:56px 56px;
+  opacity:.35;
+  pointer-events:none;
+  z-index:0;
+  mask-image:radial-gradient(ellipse 80% 60% at 50% 0%, black 0%, transparent 70%);
+}
+
+/* ---------- progress rail ---------- */
+.rail{
+  position:fixed;
+  left:0;top:0;bottom:0;
+  width:var(--rail-w);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  z-index:100;
+  border-right:1px solid var(--line-soft);
+  background:linear-gradient(180deg, rgba(14,18,26,.4), rgba(14,18,26,.85));
+  backdrop-filter:blur(6px);
+}
+.rail-item{
+  width:34px;height:34px;
+  border-radius:50%;
+  border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--text-low);
+  cursor:pointer;
+  transition:all .35s ease;
+  position:relative;
+  background:var(--bg-panel);
+}
+.rail-item:hover{border-color:var(--cyan);color:var(--cyan);}
+.rail-item.active{
+  border-color:var(--cyan);
+  color:var(--bg-void);
+  background:var(--cyan);
+  box-shadow:0 0 0 4px rgba(95,224,208,.15);
+}
+.rail-track{
+  position:absolute;
+  left:calc(var(--rail-w)/2 - .5px);
+  top:0;bottom:0;
+  width:1px;
+  background:var(--line);
+  z-index:-1;
+}
+@media (max-width:860px){ .rail{display:none;} }
+
+/* ---------- layout shell ---------- */
+.shell{margin-left:var(--rail-w); position:relative; z-index:1;}
+@media (max-width:860px){ .shell{margin-left:0;} }
+
+.wrap{max-width:1040px;margin:0 auto;padding:0 32px;}
+@media (max-width:640px){ .wrap{padding:0 20px;} }
+
+/* ---------- top tag ---------- */
+.topbar{
+  position:fixed; top:0; right:0; left:var(--rail-w);
+  display:flex; justify-content:space-between; align-items:center;
+  padding:18px 32px;
+  font-family:var(--font-mono);
+  font-size:11px;
+  letter-spacing:.08em;
+  color:var(--text-low);
+  z-index:90;
+  pointer-events:none;
+  mix-blend-mode:normal;
+}
+@media (max-width:860px){ .topbar{left:0;} }
+.topbar span.hi{color:var(--cyan);}
+
+/* ---------- HERO ---------- */
+.hero{
+  min-height:100vh;
+  display:flex;
+  align-items:center;
+  position:relative;
+  padding:120px 0 80px;
+  overflow:hidden;
+}
+.hero-grid{
+  display:grid;
+  grid-template-columns:1.1fr .9fr;
+  gap:40px;
+  align-items:center;
+  width:100%;
+}
+@media (max-width:860px){ .hero-grid{grid-template-columns:1fr; gap:60px;} }
+
+.eyebrow{
+  font-family:var(--font-mono);
+  font-size:12px;
+  letter-spacing:.18em;
+  color:var(--amber);
+  text-transform:uppercase;
+  display:flex;align-items:center;gap:10px;
+  margin-bottom:22px;
+}
+.eyebrow::before{
+  content:"";width:22px;height:1px;background:var(--amber);display:inline-block;
+}
+
+.hero h1{
+  font-family:var(--font-display);
+  font-weight:700;
+  font-size:clamp(2.4rem, 5vw, 4rem);
+  line-height:1.04;
+  letter-spacing:-.01em;
+  color:var(--text-hi);
+  margin-bottom:24px;
+}
+.hero h1 em{
+  font-style:normal;
+  color:var(--cyan);
+}
+.hero p.lede{
+  font-size:1.08rem;
+  color:var(--text-mid);
+  max-width:46ch;
+  margin-bottom:34px;
+}
+.hero-meta{
+  display:flex;gap:28px;flex-wrap:wrap;
+  font-family:var(--font-mono);
+  font-size:12px;
+  color:var(--text-low);
+}
+.hero-meta div span{display:block;color:var(--text-hi);font-size:14px;margin-top:2px;}
+
+.scrollcue{
+  position:absolute;
+  bottom:36px;left:50%;
+  transform:translateX(-50%);
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--text-low);
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+  letter-spacing:.12em;
+}
+.scrollcue .line{width:1px;height:34px;background:linear-gradient(var(--cyan), transparent);animation:pulse 1.8s ease-in-out infinite;}
+@keyframes pulse{0%,100%{opacity:.3}50%{opacity:1}}
+
+/* ---------- Ring diagram ---------- */
+.rings{
+  position:relative;
+  width:100%;
+  aspect-ratio:1/1;
+  max-width:460px;
+  margin:0 auto;
+}
+.rings svg{width:100%;height:100%;overflow:visible;}
+.ring-circle{
+  fill:none;
+  stroke:var(--line);
+  stroke-width:1;
+  transition:stroke .3s ease, filter .3s ease;
+}
+.ring-group{cursor:pointer;}
+.ring-group:hover .ring-circle{stroke:var(--cyan); filter:drop-shadow(0 0 8px rgba(95,224,208,.5));}
+.ring-group:hover .ring-fill{opacity:.10;}
+.ring-fill{fill:var(--cyan); opacity:0; transition:opacity .3s ease;}
+.ring-core{
+  fill:var(--bg-panel-2);
+  stroke:var(--amber);
+  stroke-width:1.4;
+}
+.ring-label{
+  font-family:var(--font-mono);
+  font-size:10.5px;
+  fill:var(--text-low);
+  letter-spacing:.05em;
+  pointer-events:none;
+}
+.ring-label.core{fill:var(--amber);}
+.ring-tip{
+  position:absolute;
+  bottom:-6px;left:0;right:0;
+  text-align:center;
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--text-low);
+  opacity:0;
+  transition:opacity .25s ease;
+  pointer-events:none;
+}
+.rings.tipping .ring-tip{opacity:1;}
+
+/* ---------- section shared ---------- */
+section{position:relative;padding:120px 0;}
+.section-head{
+  display:flex;
+  align-items:baseline;
+  gap:18px;
+  margin-bottom:14px;
+  flex-wrap:wrap;
+}
+.layer-num{
+  font-family:var(--font-display);
+  font-weight:700;
+  font-size:15px;
+  color:var(--amber);
+  letter-spacing:.06em;
+}
+.layer-tag{
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--text-low);
+  letter-spacing:.1em;
+  text-transform:uppercase;
+  border:1px solid var(--line);
+  padding:4px 10px;
+  border-radius:999px;
+}
+h2.section-title{
+  font-family:var(--font-display);
+  font-weight:700;
+  font-size:clamp(1.7rem, 3.4vw, 2.5rem);
+  color:var(--text-hi);
+  letter-spacing:-.01em;
+  margin-bottom:18px;
+}
+.question{
+  font-family:var(--font-mono);
+  font-size:.95rem;
+  color:var(--cyan);
+  border-left:2px solid var(--cyan);
+  padding-left:16px;
+  margin-bottom:34px;
+  max-width:62ch;
+  line-height:1.6;
+}
+.question b{color:var(--cyan);}
+.prose{max-width:70ch;}
+.prose p{color:var(--text-mid);margin-bottom:18px;font-size:1rem;}
+.prose p strong{color:var(--text-hi);font-weight:600;}
+
+/* faint background number */
+.bgnum{
+  position:absolute;
+  right:-10px; top:40px;
+  font-family:var(--font-display);
+  font-weight:700;
+  font-size:min(22vw, 260px);
+  color:transparent;
+  -webkit-text-stroke:1px var(--line);
+  line-height:1;
+  z-index:-1;
+  user-select:none;
+  pointer-events:none;
+}
+
+/* reveal on scroll */
+.reveal{opacity:0; transform:translateY(24px); transition:opacity .7s ease, transform .7s ease;}
+.reveal.visible{opacity:1; transform:translateY(0);}
+
+/* ---------- glossary term tooltip ---------- */
+.term{
+  color:var(--cyan);
+  font-family:var(--font-mono);
+  font-size:.92em;
+  border-bottom:1px dashed var(--cyan-dim);
+  cursor:help;
+  position:relative;
+  white-space:nowrap;
+}
+.term:hover, .term:focus{outline:none;}
+.term::after{
+  content:attr(data-tip);
+  position:absolute;
+  left:50%;
+  bottom:calc(100% + 10px);
+  transform:translateX(-50%) translateY(6px);
+  width:max-content;
+  max-width:260px;
+  white-space:normal;
+  background:var(--bg-panel-2);
+  border:1px solid var(--line);
+  color:var(--text-mid);
+  font-family:var(--font-body);
+  font-size:12.5px;
+  line-height:1.45;
+  padding:10px 12px;
+  border-radius:8px;
+  opacity:0;
+  pointer-events:none;
+  transition:opacity .2s ease, transform .2s ease;
+  box-shadow:0 12px 24px rgba(0,0,0,.4);
+  z-index:20;
+}
+.term::before{
+  content:"";
+  position:absolute;
+  left:50%; bottom:calc(100% + 4px);
+  transform:translateX(-50%);
+  border:5px solid transparent;
+  border-top-color:var(--line);
+  opacity:0;
+  transition:opacity .2s ease;
+  z-index:21;
+}
+.term:hover::after, .term:focus::after{opacity:1; transform:translateX(-50%) translateY(0);}
+.term:hover::before, .term:focus::before{opacity:1;}
+
+/* ---------- panel / spec box ---------- */
+.panel{
+  background:var(--bg-panel);
+  border:1px solid var(--line);
+  border-radius:14px;
+  padding:26px 28px;
+  margin:32px 0;
+}
+.panel h3{
+  font-family:var(--font-mono);
+  font-size:12px;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  color:var(--amber);
+  margin-bottom:16px;
+}
+.spec-list{list-style:none;}
+.spec-list li{
+  display:grid;
+  grid-template-columns:180px 1fr;
+  gap:14px;
+  padding:10px 0;
+  border-top:1px solid var(--line-soft);
+  font-size:14px;
+}
+.spec-list li:first-child{border-top:none;}
+.spec-list li .k{font-family:var(--font-mono);color:var(--text-low);font-size:12.5px;padding-top:1px;}
+.spec-list li .v{color:var(--text-mid);}
+.spec-list li .v code{font-family:var(--font-mono);color:var(--cyan);background:rgba(95,224,208,.08);padding:1px 6px;border-radius:4px;font-size:12.5px;}
+@media (max-width:600px){ .spec-list li{grid-template-columns:1fr;} }
+
+/* ---------- OS tabs ---------- */
+.tabs{margin:32px 0;}
+.tab-btns{display:flex;gap:8px;margin-bottom:0;border-bottom:1px solid var(--line);}
+.tab-btn{
+  font-family:var(--font-mono);
+  font-size:12px;
+  letter-spacing:.06em;
+  padding:11px 18px;
+  background:none;border:none;
+  color:var(--text-low);
+  cursor:pointer;
+  position:relative;
+  top:1px;
+}
+.tab-btn.active{color:var(--cyan);border-bottom:2px solid var(--cyan);}
+.tab-btn:hover{color:var(--text-hi);}
+.tab-panel{display:none; padding:24px 0 4px; color:var(--text-mid); font-size:14.5px;}
+.tab-panel.active{display:block;}
+.tab-panel .os-name{
+  font-family:var(--font-mono);
+  color:var(--amber);
+  font-size:12px;
+  letter-spacing:.1em;
+  text-transform:uppercase;
+  display:block;
+  margin-bottom:10px;
+}
+
+/* ---------- defense grid (final) ---------- */
+.defense-grid{
+  display:grid;
+  grid-template-columns:repeat(4, 1fr);
+  gap:1px;
+  background:var(--line);
+  border:1px solid var(--line);
+  border-radius:14px;
+  overflow:hidden;
+  margin:40px 0;
+}
+@media (max-width:760px){ .defense-grid{grid-template-columns:repeat(2,1fr);} }
+.defense-cell{
+  background:var(--bg-panel);
+  padding:22px 18px;
+  cursor:pointer;
+  transition:background .25s ease;
+}
+.defense-cell:hover{background:var(--bg-panel-2);}
+.defense-cell .n{font-family:var(--font-mono);color:var(--amber);font-size:11px;}
+.defense-cell .t{font-family:var(--font-display);font-weight:600;font-size:14.5px;margin-top:6px;color:var(--text-hi);}
+
+/* ---------- footer / references ---------- */
+footer{
+  border-top:1px solid var(--line);
+  padding:70px 0 60px;
+}
+footer .foot-head{
+  font-family:var(--font-mono);
+  font-size:11px;
+  letter-spacing:.14em;
+  color:var(--text-low);
+  text-transform:uppercase;
+  margin-bottom:22px;
+}
+.ref-list{list-style:none; columns:2; column-gap:40px;}
+@media (max-width:700px){ .ref-list{columns:1;} }
+.ref-list li{
+  font-size:12.5px;
+  color:var(--text-low);
+  line-height:1.6;
+  margin-bottom:16px;
+  break-inside:avoid;
+  font-family:var(--font-mono);
+}
+.ref-list li b{color:var(--text-mid); font-family:var(--font-body); font-weight:600;}
+.credits{
+  margin-top:50px;
+  padding-top:30px;
+  border-top:1px solid var(--line-soft);
+  display:flex;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:14px;
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--text-low);
+}
+
+/* small badges inline in prose */
+.chip{
+  display:inline-block;
+  font-family:var(--font-mono);
+  font-size:11.5px;
+  color:var(--amber);
+  border:1px solid var(--amber-dim);
+  background:rgba(255,154,82,.06);
+  padding:2px 8px;
+  border-radius:6px;
+  margin:2px 3px 2px 0;
+}
+</style>
+</head>
+<body>
+
+<div class="rail" id="rail">
+  <div class="rail-track"></div>
+  <div class="rail-item" data-target="hero">◆</div>
+  <div class="rail-item" data-target="intro">TCB</div>
+  <div class="rail-item" data-target="layer-01">01</div>
+  <div class="rail-item" data-target="layer-02">02</div>
+  <div class="rail-item" data-target="layer-03">03</div>
+  <div class="rail-item" data-target="layer-04">04</div>
+  <div class="rail-item" data-target="layer-05">05</div>
+  <div class="rail-item" data-target="layer-06">06</div>
+  <div class="rail-item" data-target="layer-07">07</div>
+  <div class="rail-item" data-target="layer-08">08</div>
+  <div class="rail-item" data-target="conclusion">FIN</div>
+</div>
+
+<div class="topbar">
+  <span>ULSA — LEÓN, NICARAGUA <span class="hi">/</span> SEGURIDAD EN SO</span>
+  <span id="topclock">RING 3 → RING 0</span>
+</div>
+
+<div class="shell">
+
+  <!-- HERO -->
+  <header class="hero" id="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <div class="eyebrow">Infografía técnica interactiva</div>
+        <h1>Ocho capas entre <em>tu clic</em> y el corazón del sistema.</h1>
+        <p class="lede">Todo sistema operativo defiende el mismo territorio: el anillo 0. Esta pieza recorre, capa por capa, los mecanismos reales —del algoritmo de derivación de claves al bit SMAP del procesador— que separan a un usuario cualquiera del control absoluto de la máquina.</p>
+        <div class="hero-meta">
+          <div>PRINCIPIO<span>Saltzer &amp; Schroeder, 1975</span></div>
+          <div>NÚCLEO CONCEPTUAL<span>Trusted Computing Base</span></div>
+          <div>CAPAS<span>01 — 08</span></div>
+        </div>
+      </div>
+
+      <div class="rings tipping" id="ringsWrap">
+        <svg viewBox="0 0 460 460">
+          <g class="ring-group" data-tip="Ring 3 · Modo Usuario — aplicaciones, tu navegador, este documento.">
+            <circle class="ring-circle" cx="230" cy="230" r="205"></circle>
+            <circle class="ring-fill" cx="230" cy="230" r="205"></circle>
+            <text class="ring-label" x="230" y="30" text-anchor="middle">RING 3 · USUARIO</text>
+          </g>
+          <g class="ring-group" data-tip="Ring 0 · Modo Supervisor — el kernel, con control total del hardware.">
+            <circle class="ring-circle" cx="230" cy="230" r="140"></circle>
+            <circle class="ring-fill" cx="230" cy="230" r="140"></circle>
+            <text class="ring-label" x="230" y="100" text-anchor="middle">RING 0 · KERNEL</text>
+          </g>
+          <g class="ring-group" data-tip="Ring −1 · VMX root — hipervisores tipo 1 (KVM, ESXi, Hyper-V) por debajo del propio kernel.">
+            <circle class="ring-circle" cx="230" cy="230" r="80"></circle>
+            <circle class="ring-fill" cx="230" cy="230" r="80"></circle>
+            <text class="ring-label" x="230" y="164" text-anchor="middle">RING −1 · HIPERVISOR</text>
+          </g>
+          <g class="ring-group" data-tip="TCB — la Base de Cómputo Confiable: hardware, firmware y software indispensables para hacer cumplir la política de seguridad.">
+            <circle class="ring-core" cx="230" cy="230" r="34"></circle>
+            <text class="ring-label core" x="230" y="234" text-anchor="middle">TCB</text>
+          </g>
+        </svg>
+        <div class="ring-tip">Pasa el cursor sobre cada anillo · arquitectura de privilegios x86</div>
+      </div>
+    </div>
+    <div class="scrollcue"><span>DESCIENDE AL RING 0</span><span class="line"></span></div>
+  </header>
+
+  <!-- INTRO / TCB -->
+  <section id="intro">
+    <div class="wrap">
+      <div class="bgnum">TCB</div>
+      <div class="section-head reveal">
+        <span class="layer-tag">Fundamento</span>
+      </div>
+      <h2 class="section-title reveal">La seguridad no se añade: se diseña en el núcleo.</h2>
+      <div class="prose reveal">
+        <p>En la ingeniería moderna de sistemas operativos, la seguridad no constituye una funcionalidad agregada de forma secundaria, sino un pilar arquitectónico que condiciona el diseño del kernel, la gestión de memoria y el control de recursos. La meta primordial de un sistema operativo robusto es preservar de manera determinista la <span class="term" tabindex="0" data-tip="Confidencialidad, Integridad y Disponibilidad: los tres objetivos clásicos de la seguridad de la información.">Tríada CIA</span> ante programas maliciosos o atacantes que buscan quebrar el aislamiento lógico.</p>
+        <p>Para lograrlo, el sistema se apoya en los principios formulados por <strong>Saltzer y Schroeder (1975)</strong>: el principio de menor privilegio, la mediación completa en cada acceso a recursos y la economía de mecanismos, evitando depender de la oscuridad del código para garantizar la protección.</p>
+        <p>Todo descansa sobre la <span class="term" tabindex="0" data-tip="Trusted Computing Base — el conjunto mínimo de hardware, firmware y software que debe funcionar correctamente para que las políticas de seguridad se cumplan.">Base de Cómputo Confiable (TCB)</span>. Dentro de ella, el <strong>Monitor de Referencia</strong> actúa como árbitro que intercepta cada invocación de los procesos hacia los objetos del sistema, cumpliendo tres propiedades ineludibles: ser a prueba de manipulaciones externas, ser invocado de forma obligatoria en cada solicitud, y poseer un diseño lo bastante compacto para ser verificado con rigor.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- LAYER 01 -->
+  <section id="layer-01">
+    <div class="wrap">
+      <div class="bgnum">01</div>
+      <div class="section-head reveal">
+        <span class="layer-num">CAPA 01</span>
+        <span class="layer-tag">Identity Plane</span>
+      </div>
+      <h2 class="section-title reveal">Autenticación e identidad</h2>
+      <p class="question reveal"><b>Pregunta guía —</b> ¿Cómo verifica el sistema operativo quién eres?</p>
+      <div class="prose reveal">
+        <p>La autenticación es la etapa inicial en la que el sistema corrobora la identidad declarada por un usuario o servicio antes de otorgarle acceso y asignarle un descriptor de privilegios. Los sistemas operativos combinan tres factores: <strong>conocimiento</strong> (contraseñas), <strong>posesión</strong> (llaves criptográficas de hardware como tokens <span class="term" tabindex="0" data-tip="Estándar de autenticación con clave pública resistente al phishing, implementado en llaves físicas de hardware.">FIDO2</span> o tarjetas inteligentes) e <strong>inherencia</strong> (datos biométricos procesados en enclaves de hardware seguro).</p>
+        <p>Para evitar que las contraseñas sean vulneradas, los sistemas modernos emplean algoritmos de derivación de claves con alto consumo de memoria y cómputo configurable, junto con sales criptográficas únicas que neutralizan ataques de fuerza bruta y tablas arcoíris.</p>
+      </div>
+
+      <div class="panel reveal">
+        <h3>Algoritmos de derivación de clave</h3>
+        <ul class="spec-list">
+          <li><span class="k">MEMORY-HARD</span><span class="v"><code>Argon2id</code> — ganador del Password Hashing Competition, resistente a ataques por GPU/ASIC.</span></li>
+          <li><span class="k">ADAPTATIVO</span><span class="v"><code>bcrypt</code> — factor de costo ajustable, décadas de uso probado.</span></li>
+          <li><span class="k">ESTÁNDAR NIST</span><span class="v"><code>PBKDF2</code> con sal única por credencial.</span></li>
+        </ul>
+      </div>
+
+      <div class="tabs reveal">
+        <div class="tab-btns">
+          <button class="tab-btn active" data-tab="t1-linux">GNU/Linux</button>
+          <button class="tab-btn" data-tab="t1-win">Windows</button>
+        </div>
+        <div class="tab-panel active" id="t1-linux">
+          <span class="os-name">PAM · Pluggable Authentication Modules</span>
+          Desacopla los servicios de los métodos de autenticación específicos, estructurando el flujo en cuatro módulos: <span class="chip">auth</span> verifica credenciales y procesa tokens, <span class="chip">account</span> valida restricciones de acceso (horarios, caducidad), <span class="chip">password</span> gestiona actualizaciones seguras de claves, y <span class="chip">session</span> prepara el entorno de usuario.
+        </div>
+        <div class="tab-panel" id="t1-win">
+          <span class="os-name">LSASS + Kerberos v5</span>
+          El subsistema LSASS administra la autenticación interactiva y de red, apoyándose en el protocolo Kerberos v5 bajo Active Directory mediante tickets criptográficos que previenen el tráfico de credenciales en texto plano.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LAYER 02 -->
+  <section id="layer-02">
+    <div class="wrap">
+      <div class="bgnum">02</div>
+      <div class="section-head reveal">
+        <span class="layer-num">CAPA 02</span>
+        <span class="layer-tag">Access Control</span>
+      </div>
+      <h2 class="section-title reveal">Control de acceso</h2>
+      <p class="question reveal"><b>Pregunta guía —</b> ¿Cómo decide el sistema operativo qué puedes hacer?</p>
+      <div class="prose reveal">
+        <p>Una vez autenticado el sujeto, el sistema determina qué operaciones puede ejecutar sobre cada objeto: archivos, dispositivos o sockets de red. Los entornos tipo UNIX implementan tradicionalmente el <strong>Control de Acceso Discrecional (DAC)</strong>, donde el propietario de un archivo decide voluntariamente los permisos de lectura, escritura y ejecución, complementado con listas <span class="term" tabindex="0" data-tip="Access Control Lists — permisos extendidos por usuario o grupo, más allá del esquema clásico dueño/grupo/otros.">POSIX ACL</span>.</p>
+        <p>DAC presenta limitaciones severas si un proceso privilegiado es engañado o vulnerado. Por eso los sistemas avanzados incorporan el <strong>Control de Acceso Obligatorio (MAC)</strong>, como SELinux o AppArmor, donde una política centralizada e inmutable prevalece sobre cualquier decisión individual del usuario.</p>
+        <p>SELinux implementa <span class="term" tabindex="0" data-tip="Cada proceso y archivo recibe una etiqueta de contexto; el kernel solo permite interacciones explícitamente autorizadas entre etiquetas.">Type Enforcement</span>: aunque un atacante comprometa un demonio mediante una vulnerabilidad web, las reglas del kernel le impedirán leer archivos críticos como <code class="term" style="border:none" data-tip="">/etc/shadow</code> por ausencia explícita de permisos entre tipos.</p>
+      </div>
+      <div class="panel reveal">
+        <h3>Segmentando al superusuario</h3>
+        <ul class="spec-list">
+          <li><span class="k">LINUX CAPABILITIES</span><span class="v">POSIX 1003.1e — fragmenta el poder de <code>root</code> en privilegios atómicos.</span></li>
+          <li><span class="k">EJEMPLO</span><span class="v"><code>CAP_NET_BIND_SERVICE</code> permite enlazar puertos restringidos sin conceder privilegios totales sobre la máquina.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- LAYER 03 -->
+  <section id="layer-03">
+    <div class="wrap">
+      <div class="bgnum">03</div>
+      <div class="section-head reveal">
+        <span class="layer-num">CAPA 03</span>
+        <span class="layer-tag">Memory &amp; Process</span>
+      </div>
+      <h2 class="section-title reveal">Protección de memoria y procesos</h2>
+      <p class="question reveal"><b>Pregunta guía —</b> ¿Cómo evita el sistema que un proceso invada a otro?</p>
+      <div class="prose reveal">
+        <p>El aislamiento estricto entre procesos se fundamenta en el soporte conjunto del procesador y el sistema operativo, a través de la <strong>Unidad de Gestión de Memoria (MMU)</strong> y el esquema de memoria virtual paginada. Cada proceso cuenta con su propio espacio de direcciones virtuales; en cada cambio de contexto, el planificador actualiza el registro <code>CR3</code>, impidiendo físicamente que un proceso referencie la memoria de otro sin provocar un fallo de página (<code>#PF</code>) que desencadena una señal <code>SIGSEGV</code>.</p>
+        <p>Para proteger el kernel frente al software de usuario, los procesadores establecen anillos jerárquicos de privilegio: el kernel opera en <strong>Ring 0</strong> (modo supervisor, control total del hardware) y las aplicaciones en <strong>Ring 3</strong> (modo usuario, instrucciones restringidas), comunicándose únicamente mediante la instrucción <code>SYSCALL</code>.</p>
+      </div>
+      <div class="panel reveal">
+        <h3>Mitigaciones de explotación de memoria</h3>
+        <ul class="spec-list">
+          <li><span class="k">DEP / NX BIT</span><span class="v">Impide ejecutar código en regiones marcadas como datos o pila.</span></li>
+          <li><span class="k">ASLR / KASLR</span><span class="v">Aleatoriza direcciones de memoria, dificultando ataques por <span class="term" tabindex="0" data-tip="Return-Oriented Programming — encadena fragmentos de código legítimo ya presentes en memoria para eludir DEP/NX.">ROP</span>.</span></li>
+          <li><span class="k">STACK CANARIES</span><span class="v">Valor centinela verificado antes del retorno de función; detecta desbordamientos de búfer.</span></li>
+          <li><span class="k">KPTI</span><span class="v">Kernel Page-Table Isolation — mitiga fugas de datos por ejecución especulativa (Meltdown y afines).</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- LAYER 04 -->
+  <section id="layer-04">
+    <div class="wrap">
+      <div class="bgnum">04</div>
+      <div class="section-head reveal">
+        <span class="layer-num">CAPA 04</span>
+        <span class="layer-tag">Containment</span>
+      </div>
+      <h2 class="section-title reveal">Aislamiento y virtualización</h2>
+      <p class="question reveal"><b>Pregunta guía —</b> ¿Cómo se contiene el daño cuando una aplicación es vulnerada?</p>
+      <div class="prose reveal">
+        <p>Históricamente, llamadas como <code>chroot()</code> intentaron aislar procesos cambiando su directorio raíz visual; sin embargo, no aíslan la tabla de procesos ni los recursos de red, permitiendo a un atacante con permisos elevados escapar fácilmente de la jaula.</p>
+        <p>Los contenedores modernos de Linux confinan procesos de forma exhaustiva combinando <strong>namespaces</strong> (vistas privadas de PID, red, montajes y usuarios), <strong>cgroups v2</strong> (cuotas estrictas de CPU, memoria y ancho de banda) y <strong>Seccomp-BPF</strong> (filtrado de llamadas al sistema peligrosas).</p>
+        <p>En un nivel superior operan los hipervisores. Los de <strong>Tipo 1 / Bare-Metal</strong> (KVM, VMware ESXi, Hyper-V) se ejecutan directamente sobre el hardware mediante extensiones como Intel VT-x o AMD-V en modo VMX root, particionando la memoria por hardware con tablas de páginas anidadas (<span class="term" tabindex="0" data-tip="Extended/Nested Page Tables — traducción de direcciones asistida por hardware entre el huésped virtual y la memoria física real.">EPT/NPT</span>). Los de <strong>Tipo 2</strong> (VirtualBox) operan como aplicaciones convencionales sobre el sistema anfitrión: aíslan, pero con mayor superficie de exposición y penalización de rendimiento.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- LAYER 05 -->
+  <section id="layer-05">
+    <div class="wrap">
+      <div class="bgnum">05</div>
+      <div class="section-head reveal">
+        <span class="layer-num">CAPA 05</span>
+        <span class="layer-tag">Cryptographic Root</span>
+      </div>
+      <h2 class="section-title reveal">Criptografía a nivel de sistema operativo</h2>
+      <p class="question reveal"><b>Pregunta guía —</b> ¿Cómo protege el sistema los datos en reposo y el estado del arranque?</p>
+      <div class="prose reveal">
+        <p>Para salvaguardar la información ante robo o acceso físico no autorizado, los sistemas operativos emplean esquemas de <strong>Cifrado de Disco Completo (FDE)</strong>. Este cifrado se complementa de forma indispensable con el coprocesador <strong>TPM 2.0</strong> y el protocolo de <strong>Arranque Seguro (UEFI Secure Boot)</strong>.</p>
+        <p>Durante el arranque se establece una <strong>Cadena de Confianza</strong> ininterrumpida: el firmware valida la firma digital del gestor de arranque, este mide el kernel, y cada componente registra su huella criptográfica en los <span class="term" tabindex="0" data-tip="Platform Configuration Registers — memoria del TPM que acumula, mediante hash unidireccional, el estado del software cargado en el arranque.">PCR</span> del TPM. Si un componente es alterado por un bootkit, los valores de los PCR no coincidirán con el estado esperado y el TPM negará la liberación de la clave de descifrado del disco (<em>Key Sealing</em>), impidiendo que el sistema inicie en un estado comprometido.</p>
+      </div>
+      <div class="tabs reveal">
+        <div class="tab-btns">
+          <button class="tab-btn active" data-tab="t5-linux">GNU/Linux</button>
+          <button class="tab-btn" data-tab="t5-win">Windows</button>
+        </div>
+        <div class="tab-panel active" id="t5-linux">
+          <span class="os-name">dm-crypt + LUKS2</span>
+          Cifra los bloques de disco de forma transparente mediante <code>AES-XTS</code> con claves de 256 o 512 bits.
+        </div>
+        <div class="tab-panel" id="t5-win">
+          <span class="os-name">BitLocker</span>
+          Ejecuta una labor análoga a nivel de controladores de filtro del sistema de archivos, apoyada en el TPM del equipo.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LAYER 06 -->
+  <section id="layer-06">
+    <div class="wrap">
+      <div class="bgnum">06</div>
+      <div class="section-head reveal">
+        <span class="layer-num">CAPA 06</span>
+        <span class="layer-tag">Observability</span>
+      </div>
+      <h2 class="section-title reveal">Auditoría y monitoreo</h2>
+      <p class="question reveal"><b>Pregunta guía —</b> ¿Cómo detecta el sistema que algo anda mal?</p>
+      <div class="prose reveal">
+        <p>El principio de no repudio y la detección oportuna de comportamientos anómalos exigen que el sistema registre de forma cronológica e inmutable todas las operaciones relevantes que ocurren en el entorno.</p>
+        <p>Las arquitecturas contemporáneas han adoptado programas <strong><span class="term" tabindex="0" data-tip="Extended Berkeley Packet Filter — permite ejecutar código verificado y en tiempo casi real dentro del propio kernel, sin recompilarlo.">eBPF</span></strong>, como Falco o Tetragon, que ejecutan código seguro en sondas del kernel a nivel de microsegundos, detectando y abortando ataques en tiempo real sin saturar el almacenamiento con registros redundantes.</p>
+      </div>
+      <div class="tabs reveal">
+        <div class="tab-btns">
+          <button class="tab-btn active" data-tab="t6-linux">GNU/Linux</button>
+          <button class="tab-btn" data-tab="t6-win">Windows</button>
+        </div>
+        <div class="tab-panel active" id="t6-linux">
+          <span class="os-name">auditd</span>
+          Se conecta directamente con los puntos de intercepción del núcleo mediante sockets Netlink, capturando la ejecución de binarios sensibles, alteraciones en archivos críticos (<code>/etc/shadow</code>) y llamadas que modifican la identidad de los procesos.
+        </div>
+        <div class="tab-panel" id="t6-win">
+          <span class="os-name">Registro de Eventos + Sysmon</span>
+          Sysmon amplía la trazabilidad nativa con metadatos de alto valor forense: creación de procesos con argumentos completos, conexiones de red por PID, e intentos de volcado sobre <code>lsass.exe</code>.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LAYER 07 -->
+  <section id="layer-07">
+    <div class="wrap">
+      <div class="bgnum">07</div>
+      <div class="section-head reveal">
+        <span class="layer-num">CAPA 07</span>
+        <span class="layer-tag">Lifecycle</span>
+      </div>
+      <h2 class="section-title reveal">Gestión de vulnerabilidades y actualización</h2>
+      <p class="question reveal"><b>Pregunta guía —</b> ¿Cómo se mantiene seguro el sistema a lo largo del tiempo?</p>
+      <div class="prose reveal">
+        <p>Los defectos de software descubiertos en el núcleo o sus dependencias se documentan bajo identificadores universales <strong>CVE</strong> y se evalúan cuantitativamente mediante la métrica <strong>CVSS</strong>, que pondera el vector de acceso, la complejidad de explotación y el impacto sobre confidencialidad, integridad y disponibilidad, priorizando el despliegue de parches críticos.</p>
+        <p>Para entornos de alta disponibilidad que no toleran interrupciones por reinicio, los sistemas modernos emplean <strong><span class="term" tabindex="0" data-tip="Livepatching — kpatch o kGraft insertan trampolines dinámicos en el código del kernel en ejecución mediante ftrace, redirigiendo de forma atómica las instrucciones vulnerables hacia la versión corregida en memoria.">parchado en caliente</span></strong>. Este mantenimiento se consolida mediante el <strong>bastionado (Hardening)</strong>, aplicando directrices como los <strong>CIS Benchmarks</strong> para desactivar servicios prescindibles y endurecer parámetros de red y memoria vía <code>sysctl</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- LAYER 08 -->
+  <section id="layer-08">
+    <div class="wrap">
+      <div class="bgnum">08</div>
+      <div class="section-head reveal">
+        <span class="layer-num">CAPA 08</span>
+        <span class="layer-tag">Kernel Integrity</span>
+      </div>
+      <h2 class="section-title reveal">Seguridad del núcleo</h2>
+      <p class="question reveal"><b>Pregunta guía —</b> ¿Qué protege al propio corazón del sistema?</p>
+      <div class="prose reveal">
+        <p>El núcleo es el componente de mayor privilegio y máxima autoridad en la jerarquía del sistema; un compromiso en el espacio de kernel anula por completo cualquier defensa implementada en las capas superiores. Para preservar su integridad frente a controladores maliciosos (<strong>LKM rootkits</strong>), los sistemas operativos implementan la <strong>firma digital obligatoria de módulos</strong> basada en certificados <code>PKCS#7</code> incorporados al llavero de confianza del kernel, rechazando la carga de cualquier binario no firmado.</p>
+      </div>
+      <div class="panel reveal">
+        <h3>Defensas de hardware en tiempo de ejecución</h3>
+        <ul class="spec-list">
+          <li><span class="k">SMEP</span><span class="v">Supervisor Mode Execution Prevention — prohíbe a la CPU ejecutar código de memoria de usuario mientras opera en Ring 0.</span></li>
+          <li><span class="k">SMAP</span><span class="v">Supervisor Mode Access Prevention — bloquea accesos no intencionados a datos de usuario sin habilitación explícita.</span></li>
+          <li><span class="k">KERNEL LOCKDOWN</span><span class="v">Restringe interfaces directas a la memoria física y deshabilita mecanismos de depuración invasivos.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- CONCLUSION -->
+  <section id="conclusion">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="layer-tag">Síntesis</span>
+      </div>
+      <h2 class="section-title reveal">Ninguna barrera es infalible por sí sola.</h2>
+      <div class="prose reveal">
+        <p>El paradigma de seguridad robusta en sistemas operativos no descansa en soluciones aisladas, sino en la aplicación rigurosa de la <strong>defensa en profundidad</strong>. La verdadera resiliencia surge cuando el hardware (TPM, MMU, SMEP), el firmware (Secure Boot), el núcleo (KASLR, KPTI, firmas) y los subsistemas de autorización (MAC, Capabilities) operan de manera armónica: si un atacante supera una capa, las barreras circundantes contienen la amenaza.</p>
+      </div>
+
+      <div class="defense-grid reveal">
+        <div class="defense-cell" onclick="document.getElementById('layer-01').scrollIntoView({behavior:'smooth'})"><div class="n">01</div><div class="t">Autenticación</div></div>
+        <div class="defense-cell" onclick="document.getElementById('layer-02').scrollIntoView({behavior:'smooth'})"><div class="n">02</div><div class="t">Control de acceso</div></div>
+        <div class="defense-cell" onclick="document.getElementById('layer-03').scrollIntoView({behavior:'smooth'})"><div class="n">03</div><div class="t">Memoria y procesos</div></div>
+        <div class="defense-cell" onclick="document.getElementById('layer-04').scrollIntoView({behavior:'smooth'})"><div class="n">04</div><div class="t">Aislamiento</div></div>
+        <div class="defense-cell" onclick="document.getElementById('layer-05').scrollIntoView({behavior:'smooth'})"><div class="n">05</div><div class="t">Criptografía</div></div>
+        <div class="defense-cell" onclick="document.getElementById('layer-06').scrollIntoView({behavior:'smooth'})"><div class="n">06</div><div class="t">Auditoría</div></div>
+        <div class="defense-cell" onclick="document.getElementById('layer-07').scrollIntoView({behavior:'smooth'})"><div class="n">07</div><div class="t">Gestión de vulnerabilidades</div></div>
+        <div class="defense-cell" onclick="document.getElementById('layer-08').scrollIntoView({behavior:'smooth'})"><div class="n">08</div><div class="t">Núcleo</div></div>
+      </div>
+
+      <div class="prose reveal">
+        <p>Los desafíos futuros de la disciplina evidencian la necesidad de evolucionar hacia la <strong>seguridad de memoria garantizada por compilador</strong>. Dado que la mayoría de las vulnerabilidades críticas continúan originándose en fallas de gestión de punteros en C y C++, la adopción de lenguajes con seguridad de tipos como <strong>Rust</strong> dentro del kernel de Linux, junto con arquitecturas de hardware con punteros basados en capacidades como <strong><span class="term" tabindex="0" data-tip="Capability Hardware Enhanced RISC Instructions — arquitectura experimental de ARM que impone límites de memoria y permisos directamente en el hardware del puntero.">ARM CHERI</span></strong>, marcan el rumbo hacia sistemas intrínsecamente resistentes a intrusiones.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <div class="foot-head">Referencias bibliográficas</div>
+      <ul class="ref-list">
+        <li><b>Corbet, J., Kroah-Hartman, G., &amp; Rubini, A.</b> (2023). Linux Device Drivers and Kernel Architecture (Documentation). Linux Kernel Organization.</li>
+        <li><b>Microsoft Corporation.</b> (2024). Windows Internals: System architecture, security, and process management. Microsoft Learn Technical Library.</li>
+        <li><b>NIST.</b> (2020). Security and Privacy Controls for Information Systems and Organizations (SP 800-53, Rev. 5).</li>
+        <li><b>Saltzer, J. H., &amp; Schroeder, M. D.</b> (1975). The protection of information in computer systems. Proceedings of the IEEE, 63(9), 1278–1308.</li>
+        <li><b>Silberschatz, A., Galvin, P. B., &amp; Gagne, G.</b> (2018). Operating System Concepts (10th ed.). Wiley.</li>
+        <li><b>Stallings, W.</b> (2018). Sistemas Operativos: Aspectos internos y principios de diseño (9na ed.). Pearson.</li>
+        <li><b>Sunil, J., Gnana Vincy, V. G., &amp; Karthija, T.</b> (2018). Fundamentos de los conceptos de sistemas operativos. LAP LAMBERT.</li>
+        <li><b>Tanenbaum, A. S., &amp; Bos, H.</b> (2015). Modern Operating Systems (4th ed.). Pearson.</li>
+        <li><b>Tanenbaum, A. S., &amp; Woodhull, A. S.</b> (2006). Operating Systems: Design and Implementation (3rd ed.). Pearson.</li>
+      </ul>
+      <div class="credits">
+        <span>ULSA — León, Nicaragua · 2026</span>
+        <span>Mendoza Cano · Delgado Flores · Arauz Blanco · Solano Vargas · Vasquez Molina</span>
+      </div>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+// ---- reveal on scroll ----
+const revealEls = document.querySelectorAll('.reveal');
+const io = new IntersectionObserver((entries)=>{
+  entries.forEach(e=>{ if(e.isIntersecting){ e.target.classList.add('visible'); io.unobserve(e.target);} });
+},{threshold:.15, rootMargin:'0px 0px -60px 0px'});
+revealEls.forEach(el=>io.observe(el));
+
+// ---- rail scrollspy ----
+const railItems = document.querySelectorAll('.rail-item');
+const targets = Array.from(railItems).map(i=>document.getElementById(i.dataset.target)).filter(Boolean);
+railItems.forEach(item=>{
+  item.addEventListener('click', ()=>{
+    const t = document.getElementById(item.dataset.target);
+    if(t) t.scrollIntoView({behavior:'smooth'});
+  });
+});
+const spy = new IntersectionObserver((entries)=>{
+  entries.forEach(e=>{
+    if(e.isIntersecting){
+      railItems.forEach(i=>i.classList.remove('active'));
+      const match = document.querySelector('.rail-item[data-target="'+e.target.id+'"]');
+      if(match) match.classList.add('active');
+    }
+  });
+},{threshold:.5});
+targets.forEach(t=>spy.observe(t));
+
+// ---- tabs ----
+document.querySelectorAll('.tabs').forEach(tabGroup=>{
+  const btns = tabGroup.querySelectorAll('.tab-btn');
+  btns.forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const group = btn.closest('.tabs');
+      group.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+      group.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+      btn.classList.add('active');
+      group.querySelector('#'+btn.dataset.tab).classList.add('active');
+    });
+  });
+});
+
+// ---- top clock label follows active layer ----
+const topclock = document.getElementById('topclock');
+const labels = {
+  'hero':'RING 3 → RING 0','intro':'TCB · MONITOR DE REFERENCIA',
+  'layer-01':'CAPA 01 · IDENTIDAD','layer-02':'CAPA 02 · ACCESO','layer-03':'CAPA 03 · MEMORIA',
+  'layer-04':'CAPA 04 · AISLAMIENTO','layer-05':'CAPA 05 · CRIPTOGRAFÍA','layer-06':'CAPA 06 · AUDITORÍA',
+  'layer-07':'CAPA 07 · PARCHADO','layer-08':'CAPA 08 · NÚCLEO','conclusion':'DEFENSA EN PROFUNDIDAD'
+};
+const clockSpy = new IntersectionObserver((entries)=>{
+  entries.forEach(e=>{ if(e.isIntersecting && labels[e.target.id]) topclock.textContent = labels[e.target.id]; });
+},{threshold:.5});
+Object.keys(labels).forEach(id=>{ const el=document.getElementById(id); if(el) clockSpy.observe(el); });
+
+// reduced motion
+if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+  document.querySelectorAll('.reveal').forEach(el=>el.classList.add('visible'));
+}
+</script>
+
+</body>
+</html>
